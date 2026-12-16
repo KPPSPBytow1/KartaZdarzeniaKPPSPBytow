@@ -659,16 +659,21 @@
     <div class="modal">
       <h3>📋 Podsumowanie Karty Zdarzenia IZZ</h3>
 
-      <div class="webhook-box">
-        <label for="discordWebhookUrl">🔗 Discord Webhook URL (kanał docelowy)</label>
-        <input
-          type="url"
-          id="discordWebhookUrl"
-          placeholder="https://discord.com/api/webhooks/..."
-          autocomplete="off"
-        />
-        <small>Adres zapisuje się lokalnie w tej przeglądarce. Możesz go też wpisać na stałe w kodzie w stałej DEFAULT_WEBHOOK_URL.</small>
-      </div>
+      <details class="webhook-box">
+        <summary style="cursor: pointer; font-weight: 700; color: var(--accent); font-size: 0.9rem;">
+          ⚙️ Kanał Discord skonfigurowany (kliknij, aby zmienić Webhook URL)
+        </summary>
+        <div style="margin-top: 10px;">
+          <label for="discordWebhookUrl">🔗 Discord Webhook URL (kanał docelowy)</label>
+          <input
+            type="url"
+            id="discordWebhookUrl"
+            placeholder="https://discord.com/api/webhooks/..."
+            autocomplete="off"
+          />
+          <small>Domyślny kanał jest już zapisany w kodzie. Zmiana tutaj nadpisze go lokalnie w tej przeglądarce.</small>
+        </div>
+      </details>
 
       <div class="summary-box" id="summaryText"></div>
 
@@ -705,7 +710,7 @@
 
   <script>
     // Opcjonalnie wklej tu swój stały link Discord Webhook (np. "https://discord.com/api/webhooks/...")
-    const DEFAULT_WEBHOOK_URL = "";
+    const DEFAULT_WEBHOOK_URL = "https://discord.com/api/webhooks/1582821640243388496/1aiYEDDDmwYwku2678KhClnAFKDRycvt6wxeoOrhMakWcsqVoO00gTQsknhvG1nrYWk8";
 
     // Lista funkcjonariuszy w formacie: [Imię, Nazwisko][Stopień][Jednostka]
     const FUNKCJONARIUSZE = [
@@ -1035,21 +1040,58 @@
           const lbl = document.createElement("label");
           lbl.textContent = `${role.icon} ${role.label}`;
 
-          const input = document.createElement("input");
-          input.type = "text";
-          input.setAttribute("list", "funkcjonariuszeSuggestions");
-          input.placeholder = "🔍 [Imię, Nazwisko][Stopień][Jednostka]";
-          input.autocomplete = "off";
-          input.value = item.crew[role.key] || "";
+          const select = document.createElement("select");
+          const emptyRoleOpt = document.createElement("option");
+          emptyRoleOpt.value = "";
+          emptyRoleOpt.textContent = "-- wybierz funkcjonariusza --";
+          select.appendChild(emptyRoleOpt);
 
-          input.addEventListener("input", () => {
-            state.zastepy[index].crew[role.key] = input.value;
+          FUNKCJONARIUSZE.forEach((person) => {
+            const opt = document.createElement("option");
+            opt.value = person;
+            opt.textContent = person;
+            if (item.crew[role.key] === person) opt.selected = true;
+            select.appendChild(opt);
+          });
+
+          const customRoleOpt = document.createElement("option");
+          customRoleOpt.value = "__CUSTOM__";
+          customRoleOpt.textContent = "Inny funkcjonariusz (wpisz ręcznie)...";
+          const currentVal = item.crew[role.key] || "";
+          const isCustomRole = currentVal && !FUNKCJONARIUSZE.includes(currentVal);
+          if (isCustomRole) customRoleOpt.selected = true;
+          select.appendChild(customRoleOpt);
+
+          const customRoleInput = document.createElement("input");
+          customRoleInput.type = "text";
+          customRoleInput.placeholder = "🔍 [Imię, Nazwisko][Stopień][Jednostka]";
+          customRoleInput.autocomplete = "off";
+          customRoleInput.style.marginTop = "6px";
+          customRoleInput.style.display = isCustomRole ? "block" : "none";
+          customRoleInput.value = isCustomRole ? currentVal : "";
+
+          select.addEventListener("change", () => {
+            if (select.value === "__CUSTOM__") {
+              customRoleInput.style.display = "block";
+              customRoleInput.focus();
+              state.zastepy[index].crew[role.key] = customRoleInput.value;
+            } else {
+              customRoleInput.style.display = "none";
+              state.zastepy[index].crew[role.key] = select.value;
+            }
+            updateZastepyBadge();
+            saveState();
+          });
+
+          customRoleInput.addEventListener("input", () => {
+            state.zastepy[index].crew[role.key] = customRoleInput.value;
             updateZastepyBadge();
             saveState();
           });
 
           field.appendChild(lbl);
-          field.appendChild(input);
+          field.appendChild(select);
+          field.appendChild(customRoleInput);
           crewGrid.appendChild(field);
         });
 
@@ -1324,19 +1366,80 @@
       modalFeedbackEl.textContent = "";
 
       try {
-        const chunks = splitDiscordMessage(summaryTextEl.textContent, 1900);
-        for (const chunk of chunks) {
-          const response = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              username: "Karta Zdarzenia IZZ",
-              content: "```text\n" + chunk + "\n```"
-            })
-          });
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-          }
+        const formatDt = (val) => (val ? val.replace("T", " ") : "nie podano");
+        const totalCrew = state.zastepy.reduce((acc, z) => acc + countFilledCrew(z), 0);
+
+        const zastepyFieldVal = state.zastepy.length > 0
+          ? state.zastepy.map((z, i) => {
+              const crewParts = CREW_ROLES
+                .map((r) => ({ label: r.label, val: (z.crew && z.crew[r.key] ? z.crew[r.key] : "").trim() }))
+                .filter((x) => x.val.length > 0)
+                .map((x) => `• **${x.label}:** ${formatOfficerEntry(x.val)}`);
+              const crewText = crewParts.length > 0 ? "\n" + crewParts.join("\n") : " *(brak wpisanej obsady)*";
+              return `**${i + 1}. ${z.unit || "(brak nr op.)"}**${crewText}`;
+            }).join("\n\n")
+          : "Brak dodanych zastępów";
+
+        const silyFieldVal = state.sily.length > 0
+          ? state.sily.map((s, i) => `${i + 1}. **${s.name || "(nie podano)"}** (ilość: ${s.qty || 1})${s.note ? ` – ${s.note}` : ""}`).join("\n")
+          : "Brak dodatkowych sił i środków";
+
+        const embed = {
+          title: `🚒 Karta Zdarzenia IZZ – ${state.eventCategory || "Zdarzenie"}`,
+          color: 12131356,
+          fields: [
+            {
+              name: "1. Kierujący działaniami ratowniczymi",
+              value: `**Funkcjonariusz:** ${formatOfficerEntry(state.kdrName)}\n**Uprawnienia:** ${state.kdrRole || "nie wybrano"}`,
+              inline: false
+            },
+            {
+              name: "2. Kategoria i wielkość",
+              value: `**Rodzaj:** ${state.eventCategory || "nie wybrano"}\n**Wielkość:** ${state.eventSize || "nie wybrano"}`,
+              inline: false
+            },
+            {
+              name: `3. Obsada zastępów (${state.zastepy.length} zast. • ${totalCrew} os.)`,
+              value: zastepyFieldVal.slice(0, 1024),
+              inline: false
+            },
+            {
+              name: "4. Siły i środki",
+              value: silyFieldVal.slice(0, 1024),
+              inline: false
+            },
+            {
+              name: "5. Przebieg działań",
+              value: `📍 **Lokalizacja:** ${state.location || "nie podano"}\n🕒 **Przybycie:** ${formatDt(state.arrivalTime)}\n🏁 **Zakończenie:** ${formatDt(state.endTime)}`,
+              inline: false
+            },
+            {
+              name: "6. Opis zdarzenia",
+              value: (state.description || "Brak opisu.").slice(0, 1024),
+              inline: false
+            },
+            {
+              name: "7. Osoba sporządzająca kartę",
+              value: formatOfficerEntry(state.authorName),
+              inline: false
+            }
+          ],
+          footer: {
+            text: "KP PSP Bytów • Elektroniczna Karta Zdarzenia IZZ"
+          },
+          timestamp: new Date().toISOString()
+        };
+
+        const response = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: "Karta Zdarzenia IZZ",
+            embeds: [embed]
+          })
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
         }
         modalFeedbackEl.style.color = "#15803d";
         modalFeedbackEl.textContent = "✅ Wysłano kartę zdarzenia na kanał Discord!";
