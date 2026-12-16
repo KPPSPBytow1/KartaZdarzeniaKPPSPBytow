@@ -1187,16 +1187,14 @@
                 const crewText = crewParts.length > 0 ? crewParts.join(" | ") : "brak wpisanej obsady";
                 return `  ${i + 1}. ${z.unit || "(nie wybrano numeru operacyjnego)"} – [${crewText}]`;
               })
-              .join("
-")
+              .join("\n")
           : "  Brak dodanych zastępów";
 
       const silyLines =
         state.sily.length > 0
           ? state.sily
               .map((s, i) => `  ${i + 1}. ${s.name || "(nie podano)"} (ilość: ${s.qty || 1})${s.note ? ` – ${s.note}` : ""}`)
-              .join("
-")
+              .join("\n")
           : "  Brak dodatkowych sił i środków";
 
       return [
@@ -1226,8 +1224,7 @@
         "",
         "7. OSOBA SPORZĄDZAJĄCA KARTĘ:",
         `   ${formatOfficerEntry(state.authorName)}`
-      ].join("
-");
+      ].join("\n");
     }
 
     function splitDiscordMessage(text, maxLen = 1900) {
@@ -1238,12 +1235,10 @@
           chunks.push(remaining);
           break;
         }
-        let splitAt = remaining.lastIndexOf("
-", maxLen);
+        let splitAt = remaining.lastIndexOf("\n", maxLen);
         if (splitAt <= 0) splitAt = maxLen;
         chunks.push(remaining.slice(0, splitAt));
-        remaining = remaining.slice(splitAt).replace(/^
-/, "");
+        remaining = remaining.slice(splitAt).replace(/^\n/, "");
       }
       return chunks;
     }
@@ -1336,9 +1331,7 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               username: "Karta Zdarzenia IZZ",
-              content: "```text
-" + chunk + "
-```"
+              content: "```text\n" + chunk + "\n```"
             })
           });
           if (!response.ok) {
